@@ -1,0 +1,9 @@
+{
+  "name": "pi-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "echo \"Build packages individually\""
+  },
+  "devDependencies": {}
+}

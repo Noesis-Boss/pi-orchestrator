@@ -1,0 +1,10 @@
+# Node.js
+node_modules
+
+# Python (not present but just in case)
+__pycache__
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db

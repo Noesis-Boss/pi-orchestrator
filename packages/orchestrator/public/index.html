@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PiPan — Multi-Agent Orchestration</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; line-height: 1.5; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #334155; }
+  h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; background: linear-gradient(90deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
+  .card h2 { font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
+  .stat.sub { font-size: 1rem; color: #94a3b8; font-weight: 400; margin-top: 4px; }
+  .section { margin-bottom: 24px; }
+  .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .section-title { font-size: 1rem; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  th { text-align: left; color: #94a3b8; font-weight: 600; padding: 10px 8px; border-bottom: 1px solid #334155; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem; }
+  td { padding: 10px 8px; border-bottom: 1px solid #334155; vertical-align: top; }
+  tr:hover { background: rgba(255,255,255,0.03); }
+  .status-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid; }
+  .status-online { background: rgba(34,197,94,0.15); color: #86efac; border-color: rgba(34,197,94,0.4); }
+  .status-idle { background: rgba(59,130,246,0.15); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
+  .status-busy { background: rgba(249,115,22,0.15); color: #fbbf24; border-color: rgba(249,115,22,0.4); }
+  .status-offline { background: rgba(239,68,68,0.15); color: #f87171; border-color: rgba(239,68,68,0.4); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .task-pending { color: #fbbf24; }
+  .task-completed { color: #86efac; }
+  .task-failed { color: #f87171; }
+  .task-assigned { color: #93c5fd; }
+  .score-excellent { color: #86efac; }
+  .score-good { color: #93c5fd; }
+  .score-fair { color: #fbbf24; }
+  .score-poor { color: #f87171; }
+  .btn { background: #3b82f6; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 0.875rem; cursor: pointer; transition: background 0.2s; }
+  .btn:hover { background: #2563eb; }
+  .btn-secondary { background: #475569; color: #fff; }
+  .btn-secondary:hover { background: #334155; }
+  .btn-sm { padding: 4px 10px; font-size: 0.75rem; }
+  .form { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+  .form input, .form select { background: #0f172a; border: 1px solid #475569; color: #e2e8f0; padding: 10px 14px; border-radius: 8px; font-size: 0.875rem; width: 100%; }
+  .form input:focus, .form select:focus { outline: none; border-color: #3b82f6; ring: 2px solid #3b82f6; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+  .json-key { color: #818cf8; }
+  .json-val { color: #a5f3fc; }
+  .json-str { color: #34d399; }
+  .empty { color: #64748b; font-style: italic; text-align: center; padding: 24px; }
+  .acp-link { color: #38bdf8; text-decoration: none; font-size: 0.875rem; }
+  .acp-link:hover { text-decoration: underline; }
+  .live-indicator { width: 6px; height: 6px; background: #22c55e; border-radius: 50%; animation: pulse 2s infinite; display: inline-block; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 12px 16px; border-radius: 8px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3); transform: translateY(100px); transition: transform 0.3s; z-index: 1000; }
+  .toast.show { transform: translateY(0); }
+  .tag { font-size: 0.7rem; padding: 2px 8px; border-radius: 6px; background: #334155; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="live-indicator" title="Live"></div>
+    <h1>PiPan</h1>
+    <span class="badge">Multi-Agent Orchestration</span>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Agents</h2>
+      <div class="stat" id="statAgents">0</div>
+      <div class="stat sub" id="statAgentsOnline">0 online</div>
+    </div>
+    <div class="card">
+      <h2>Tasks</h2>
+      <div class="stat" id="statTasks">0</div>
+      <div class="stat sub" id="statTasksCompleted">0 completed</div>
+    </div>
+    <div class="card">
+      <h2>Shared Memory</h2>
+      <div class="stat" id="statMemory">0</div>
+      <div class="stat sub">entries</div>
+    </div>
+    <div class="card">
+      <h2>Improvements</h2>
+      <div class="stat" id="statImprovements">0</div>
+      <div class="stat sub">patterns</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">LLM Chat — Natural Language Command</div>
+      <span class="badge" id="llmStatus">LLM: disconnected</span>
+    </div>
+    <div class="card" style="display: flex; flex-direction: column; gap: 12px; height: 300px; overflow: hidden;">
+      <div id="chatMessages" style="flex: 1; overflow-y: auto; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 0.875rem; display: flex; flex-direction: column; gap: 10px;"></div>
+      <div class="form" style="grid-template-columns: 1fr auto; padding: 0; background: transparent; border: none;">
+        <input type="text" id="chatInput" placeholder="Ask PiPan to do something (e.g. 'check disk usage on pi-001', 'write hello.txt with greeting')" autocomplete="off">
+        <button type="button" id="btnSendChat" class="btn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Agents</div>
+      <a class="acp-link" href="#" id="acpLink0">pi-001 ACP</a>
+      <a class="acp-link" href="#" id="acpLink1">pi-002 ACP</a>
+    </div>
+    <table id="agentsTable">
+      <thead><tr><th>Name</th><th>Status</th><th>Host</th><th>Platform</th><th>Capabilities</th><th>Registered</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Submit Task</div>
+    </div>
+    <form class="form" id="taskForm">
+      <input type="text" id="taskType" placeholder="Task type (bash/read/write/custom)" value="bash">
+      <input type="text" id="taskPayload" placeholder='Payload JSON, e.g. {"command":"echo hi"}' value='{"command":"echo hello pipan"}'>
+      <button type="submit" class="btn">Submit</button>
+    </form>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Tasks</div>
+    </div>
+    <table id="tasksTable">
+      <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Agent</th><th>Result</th><th>Error</th><th>Created</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Shared Memory</div>
+    </div>
+    <div class="form" style="grid-template-columns: 1fr 1fr auto;">
+      <input type="text" id="memKey" placeholder="Key to read">
+      <div id="memValue" class="mono" style="background:#0f172a;padding:10px 14px;border-radius:8px;border:1px solid #475569;color:#a5f3fc;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+      <button type="button" id="btnReadMem" class="btn btn-secondary btn-sm">Read</button>
+    </div>
+    <table id="memoryTable">
+      <thead><tr><th>Key</th><th>Value</th><th>Created By</th><th>Updated</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Self-Evaluations</div>
+    </div>
+    <table id="evalTable">
+      <thead><tr><th>Task ID</th><th>Agent</th><th>Score</th><th>Correctness</th><th>Efficiency</th><th>Quality</th><th>Notes</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Self-Improvement Patterns</div>
+    </div>
+    <table id="improvementTable">
+      <thead><tr><th>Agent</th><th>Task Type</th><th>Pattern</th><th>Confidence</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:4000';
+let ws;
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function statusClass(s) {
+  switch(s) {
+    case 'online': return 'status-online';
+    case 'idle': return 'status-idle';
+    case 'busy': return 'status-busy';
+    case 'offline': return 'status-offline';
+    default: return 'status-offline';
+  }
+}
+
+function taskStatusClass(s) {
+  return 'task-' + s;
+}
+
+function scoreClass(s) {
+  return 'score-' + s;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  return new Date(iso).toLocaleTimeString();
+}
+
+async function loadStats() {
+  try {
+    const [agents, tasks, memory, evals] = await Promise.all([
+      fetch(`${API}/api/agents`).then(r => r.json()),
+      fetch(`${API}/api/tasks`).then(r => r.json()),
+      fetch(`${API}/api/memory`).then(r => r.json()),
+      fetch(`${API}/api/evaluations`).then(r => r.json()),
+    ]);
+    document.getElementById('statAgents').textContent = agents.length;
+    document.getElementById('statAgentsOnline').textContent = agents.filter(a => a.status === 'online' || a.status === 'idle').length + ' online';
+    document.getElementById('statTasks').textContent = tasks.length;
+    document.getElementById('statTasksCompleted').textContent = tasks.filter(t => t.status === 'completed').length + ' completed';
+    document.getElementById('statMemory').textContent = memory.entries ? memory.entries.length : 0;
+    document.getElementById('statImprovements').textContent = evals.evaluations ? evals.evaluations.length : 0;
+  } catch (e) { console.error(e); }
+}
+
+async function loadAgents() {
+  try {
+    const agents = await fetch(`${API}/api/agents`).then(r => r.json());
+    const tbody = document.querySelector('#agentsTable tbody');
+    tbody.innerHTML = '';
+    for (const a of agents) {
+      const acpPort = a.name === 'pi-001' ? 4001 : a.name === 'pi-002' ? 4002 : 4000;
+      document.getElementById('acpLink' + (a.name.endsWith('001') ? 0 : 1)).href = `http://localhost:${acpPort}/acp/rpc`;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><code class="mono">${a.name}</code></td>
+        <td><span class="status-badge ${statusClass(a.status)}"><span class="dot"></span>${a.status}</span></td>
+        <td><code class="mono">${a.hostname}</code></td>
+        <td>${a.platform}</td>
+        <td><span class="tag">${a.capabilities.join('</span> <span class="tag">')}</span></td>
+        <td>${fmtDate(a.registeredAt)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function loadTasks() {
+  try {
+    const tasks = await fetch(`${API}/api/tasks`).then(r => r.json());
+    const tbody = document.querySelector('#tasksTable tbody');
+    tbody.innerHTML = '';
+    for (const t of tasks) {
+      const resultPreview = t.result ? (t.result.output || '').substring(0, 60) : '-';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><code class="mono">${t.id.substring(0, 8)}...</code></td>
+        <td>${t.type}</td>
+        <td><span class="status-badge ${taskStatusClass(t.status)}">${t.status}</span></td>
+        <td>${t.agentId ? t.agentId.substring(0, 8) : '-'}</td>
+        <td><span class="mono" style="color:#94a3b8">${resultPreview}</span></td>
+        <td>${t.error || '-'}</td>
+        <td>${fmtDate(t.createdAt)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function loadMemory() {
+  try {
+    const data = await fetch(`${API}/api/memory`).then(r => r.json());
+    const entries = data.entries || [];
+    const tbody = document.querySelector('#memoryTable tbody');
+    tbody.innerHTML = '';
+    for (const m of entries) {
+      const val = typeof m.value === 'string' ? m.value : JSON.stringify(m.value);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><code class="mono">${m.key}</code></td>
+        <td><span class="mono" style="color:#a5f3fc">${val.substring(0, 80)}${val.length > 80 ? '...' : ''}</span></td>
+        <td>${(m.createdBy || '').substring(0, 8)}</td>
+        <td>${fmtDate(m.updatedAt)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function readMemory() {
+  const key = document.getElementById('memKey').value;
+  if (!key) return;
+  try {
+    const data = await fetch(`${API}/api/memory/${key}`).then(r => r.json());
+    const el = document.getElementById('memValue');
+    el.textContent = typeof data.entry.value === 'string' ? data.entry.value : JSON.stringify(data.entry.value, null, 2);
+  } catch (e) {
+    document.getElementById('memValue').textContent = 'Not found';
+  }
+}
+
+async function loadEvaluations() {
+  try {
+    const data = await fetch(`${API}/api/evaluations`).then(r => r.json());
+    const evals = data.evaluations || [];
+    const tbody = document.querySelector('#evalTable tbody');
+    tbody.innerHTML = '';
+    for (const e of evals) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><code class="mono">${e.taskId.substring(0, 8)}...</code></td>
+        <td>${(e.agentId || '').substring(0, 8)}</td>
+        <td><span class="status-badge ${scoreClass(e.score)}">${e.score}</span></td>
+        <td>${e.correctness}</td>
+        <td>${e.efficiency}</td>
+        <td>${e.quality}</td>
+        <td>${e.notes}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function loadImprovements() {
+  try {
+    // Load for all known agents
+    const agents = await fetch(`${API}/api/agents`).then(r => r.json());
+    const tbody = document.querySelector('#improvementTable tbody');
+    tbody.innerHTML = '';
+    let total = 0;
+    for (const a of agents) {
+      try {
+        const data = await fetch(`${API}/api/improvements/${a.id}`).then(r => r.json());
+        for (const p of data.patterns || []) {
+          total++;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${a.name}</td>
+            <td>${p.taskType}</td>
+            <td>${p.pattern}</td>
+            <td>${p.confidence}%</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      } catch (e) {}
+    }
+    document.getElementById('statImprovements').textContent = total;
+  } catch (e) { console.error(e); }
+}
+
+// ---------- LLM Chat ----------
+
+const chatMessages = document.getElementById('chatMessages');
+const chatInput = document.getElementById('chatInput');
+const btnSendChat = document.getElementById('btnSendChat');
+const llmStatus = document.getElementById('llmStatus');
+
+function addChatMessage(text, sender, meta) {
+  const div = document.createElement('div');
+  div.style.padding = '8px 12px';
+  div.style.borderRadius = '8px';
+  div.style.maxWidth = '80%';
+  div.style.alignSelf = sender === 'user' ? 'flex-end' : 'flex-start';
+  div.style.background = sender === 'user' ? '#3b82f6' : '#1e293b';
+  div.style.color = sender === 'user' ? '#fff' : '#e2e8f0';
+  div.style.border = sender === 'user' ? 'none' : '1px solid #334155';
+  div.style.whiteSpace = 'pre-wrap';
+  div.style.fontSize = '0.875rem';
+  div.style.lineHeight = '1.4';
+
+  let html = `<div style="font-size:0.7rem; font-weight:600; margin-bottom:4px; opacity:0.8;">${sender === 'user' ? 'You' : 'PiPan'}</div>`;
+  html += `<div>${text}</div>`;
+  if (meta) {
+    html += `<div style="font-size:0.7rem; margin-top:6px; opacity:0.6;">${meta}</div>`;
+  }
+  div.innerHTML = html;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+async function sendChat() {
+  const input = chatInput.value.trim();
+  if (!input) return;
+
+  addChatMessage(input, 'user');
+  chatInput.value = '';
+  addChatMessage('Planning...', 'assistant', 'Thinking about what to do...');
+
+  try {
+    const res = await fetch(`${API}/api/plan/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Failed' }));
+      addChatMessage(`Error: ${err.error || 'Plan execution failed'}`, 'assistant');
+      return;
+    }
+
+    const data = await res.json();
+    addChatMessage(data.summary, 'assistant', `Created ${data.taskIds.length} task(s)`);
+
+    // Poll for task results
+    const pollInterval = setInterval(async () => {
+      try {
+        const tasksRes = await fetch(`${API}/api/tasks`);
+        const tasks = await tasksRes.json();
+        const relevant = tasks.filter(t => data.taskIds.includes(t.id));
+        const allDone = relevant.every(t => t.status === 'completed' || t.status === 'failed');
+        const anyFailed = relevant.some(t => t.status === 'failed');
+
+        relevant.forEach(t => {
+          const alreadyShown = document.querySelector(`[data-task-id="${t.id}"]`);
+          if (!alreadyShown && (t.status === 'completed' || t.status === 'failed')) {
+            const resultText = t.result?.output || t.error || 'No result';
+            addChatMessage(`Task ${t.id.substring(0, 8)} (${t.type}): ${resultText.substring(0, 100)}`, 'assistant', `Status: ${t.status}`, );
+            const div = document.createElement('div');
+            div.dataset.taskId = t.id;
+            div.style.display = 'none';
+            chatMessages.appendChild(div);
+          }
+        });
+
+        if (allDone) {
+          clearInterval(pollInterval);
+          if (anyFailed) {
+            addChatMessage('Some tasks failed. Check the Tasks table for details.', 'assistant');
+          } else {
+            addChatMessage('All tasks completed!', 'assistant');
+          }
+        }
+      } catch (e) {
+        clearInterval(pollInterval);
+      }
+    }, 1000);
+
+    setTimeout(() => clearInterval(pollInterval), 30000);
+  } catch (err) {
+    addChatMessage(`Error: ${err.message}`, 'assistant');
+  }
+}
+
+btnSendChat.addEventListener('click', sendChat);
+chatInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') sendChat();
+});
+
+// Check LLM availability on load
+async function checkLLM() {
+  try {
+    const res = await fetch(`${API}/api/agents`);
+    const agents = await res.json();
+    if (agents.length > 0) {
+      llmStatus.textContent = 'LLM: ready';
+      llmStatus.className = 'badge status-online';
+    } else {
+      llmStatus.textContent = 'LLM: no agents';
+      llmStatus.className = 'badge status-offline';
+    }
+  } catch {
+    llmStatus.textContent = 'LLM: error';
+    llmStatus.className = 'badge status-offline';
+  }
+}
+
+async function refresh() {
+  await Promise.all([loadStats(), loadAgents(), loadTasks(), loadMemory(), loadEvaluations(), loadImprovements()]);
+}
+
+document.getElementById('taskForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const type = document.getElementById('taskType').value;
+  let payload = {};
+  try { payload = JSON.parse(document.getElementById('taskPayload').value || '{}'); } catch { toast('Invalid JSON payload'); return; }
+  try {
+    await fetch(`${API}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, payload, timeoutMs: 30000 }),
+    });
+    document.getElementById('taskPayload').value = '{"command":"echo hello pipan"}';
+    toast('Task submitted');
+    setTimeout(refresh, 500);
+  } catch (err) { toast('Failed to submit task'); }
+});
+
+document.getElementById('btnReadMem').addEventListener('click', readMemory);
+
+// WebSocket for live updates
+function connectWS() {
+  ws = new WebSocket('ws://localhost:4000');
+  ws.onopen = () => { document.querySelector('.live-indicator').style.background = '#22c55e'; };
+  ws.onclose = () => {
+    document.querySelector('.live-indicator').style.background = '#ef4444';
+    setTimeout(connectWS, 3000);
+  };
+  ws.onmessage = (evt) => {
+    try {
+      const msg = JSON.parse(evt.data);
+      if (msg.type === 'task.assign' || msg.type === 'task.result' || msg.type === 'agent.heartbeat') {
+        refresh();
+      }
+    } catch {}
+  };
+}
+
+refresh();
+setInterval(refresh, 5000);
+connectWS();
+checkLLM();
+</script>
+</body>
+</html>
